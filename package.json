@@ -1,0 +1,19 @@
+{
+  "name": "nyxie-controller",
+  "version": "1.0.0",
+  "private": true,
+  "main": "node_modules/expo/AppEntry.js",
+  "scripts": {
+    "start": "expo start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test controller.test.mjs bridge.test.mjs"
+  },
+  "dependencies": {
+    "@types/react": "~19.3.0",
+    "expo": "^58.1.1",
+    "mqtt": "^5.17.0",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "typescript": "~6.0.3"
+  }
+}

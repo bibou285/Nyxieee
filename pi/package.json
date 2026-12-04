@@ -1,0 +1,1 @@
+{"name":"nyxie-pi-http","private":true,"type":"module","scripts":{"start":"node server.mjs"},"dependencies":{"mqtt":"5.17.0"}}
