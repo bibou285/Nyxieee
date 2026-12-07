@@ -13,6 +13,48 @@ npm start
 
 Le backend se connecte par défaut à mqtt://192.168.45.149:1883. MQTT_URL permet de changer cette adresse. Le port HTTP par défaut est 8080. Limiter son accès au réseau local de démonstration car le pilotage est sans authentification.
 
+## Architecture 2WD, chemins et processus
+
+- **Bridge Raspberry Pi :** `~/nyxie-bridge` (copié depuis le dossier `bridge` ; Node.js >= 22 sur `:8080` et Mosquitto sur `:1883`)[cite: 1].
+- **Firmware & Application :** dossier `firmware` (utiliser le sketch MQTT ESP32/Arduino, distinct du sketch HTTP historique) et dossier projet Expo (SDK 58, `npx.cmd expo start --lan --go`) sur le PC[cite: 1].
+- **Matériel 2WD :** ESP32 (moniteur série `9600` bauds) relié en UART (`38400` bauds) à l'Arduino, pilote moteur **L298N** + moteurs 2WD, capteurs **ultrason** et **IR** (et **ESP32-CAM** / jumeau 3D optionnels ; position virtuelle approximative sans encodeurs)[cite: 1, 4].
+- **Processus :**
+  1. L'application envoie `F`, `B`, `L`, `R` ou `S` (`POST /command`) → le bridge publie 1 octet (QoS 0, sans rétention) sur `nyxie/command` → l'ESP32 transmet à l'Arduino à `38400` bauds → l'Arduino pilote le L298N[cite: 1, 4].
+  2. Les capteurs ultrason / IR détectent un obstacle ou `350 ms` s'écoulent sans renouvellement de direction → arrêt et publication sur `nyxie/obstacle`, `nyxie/movement`, `nyxie/distance` et `nyxie/telemetry` (avec statut retenu et Last Will offline)[cite: 1, 4].
+  3. Vérifier l'arrêt autonome de l'Arduino avant un essai au sol en cas de coupure du bridge[cite: 1].
+
+```mermaid
+flowchart TB
+    subgraph ClientLayer["Client & Chemins"]
+        App["Expo App (SDK 58)\nHTTP :8080\n/state & /command"]
+        Twin["Jumeau 3D / Web\n(Optionnel)"]
+    end
+
+    subgraph PiLayer["Raspberry Pi (~/nyxie-bridge)"]
+        Bridge["Bridge Node.js (>=22)\nPort 8080"]
+        Broker["Mosquitto MQTT\nPort 1883"]
+    end
+
+    subgraph RobotLayer["Robot 2WD (firmware/ - Sketch MQTT)"]
+        ESP32["ESP32\nSerial 9600 baud\nnyxie/#"]
+        Arduino["Arduino\nUART 38400 baud\nArrêt autonome"]
+        L298N["Pilote L298N\n+ Moteurs 2WD"]
+        Sensors["Capteurs Ultrason & IR\n(+ ESP32-CAM opt.)"]
+    end
+
+    App -- "POST /command (F,B,L,R,S)\nGET /state" --> Bridge
+    Bridge -- "nyxie/command (1B, QoS 0)\nStop auto après 350 ms" --> Broker
+    Broker -- "nyxie/command" --> ESP32
+    ESP32 -- "UART 38400 baud" --> Arduino
+    Arduino -- "PWM / Dir" --> L298N
+    Sensors -- "Obstacle / Distance" --> Arduino
+    Arduino -- "État / Distance / Obstacle" --> ESP32
+    ESP32 -- "nyxie/status, telemetry,\ndistance, movement, obstacle" --> Broker
+    Broker --> Bridge
+    Bridge --> App
+    Bridge -. "État / Jumeau 3D" .-> Twin
+```
+
 ## Application
 
 Depuis le PC, dans le dossier du projet :
